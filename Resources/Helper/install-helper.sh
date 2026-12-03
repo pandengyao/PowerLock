@@ -39,8 +39,34 @@ fi
 /usr/bin/install -m 755 -o root -g wheel "$SRC/powerlock-helper.sh" "$TOOL"
 /usr/bin/install -m 644 -o root -g wheel "$SRC/com.powerlock.helper.plist" /Library/LaunchDaemons/com.powerlock.helper.plist
 
-launchctl bootstrap system /Library/LaunchDaemons/com.powerlock.helper.plist
 launchctl enable system/com.powerlock.helper 2>/dev/null || true
+# 刚 bootout 时旧服务可能还在退出，bootstrap 会报 "Bootstrap failed: 5: Input/output error"。
+# 等旧服务完全退出后再试，最多 10 秒；已经加载过就不用再 bootstrap。
+loaded=0
+for i in 1 2 3 4 5 6 7 8 9 10; do
+  if launchctl print system/com.powerlock.helper >/dev/null 2>&1; then
+    loaded=1
+    break
+  fi
+  if launchctl bootstrap system /Library/LaunchDaemons/com.powerlock.helper.plist 2>/dev/null; then
+    loaded=1
+    break
+  fi
+  sleep 1
+done
+if (( ! loaded )); then
+  echo "launchctl bootstrap failed for com.powerlock.helper" >&2
+  exit 1
+fi
 launchctl kickstart -k system/com.powerlock.helper 2>/dev/null || true
 
-echo "installed"
+# 确认助手进程真的跑起来了，否则报错，让 App 提示用户
+for i in 1 2 3 4 5; do
+  if pgrep -f /Library/PrivilegedHelperTools/com.powerlock.helper >/dev/null 2>&1; then
+    echo "installed"
+    exit 0
+  fi
+  sleep 1
+done
+echo "com.powerlock.helper did not start" >&2
+exit 1

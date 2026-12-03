@@ -19,6 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var helperInstalled = false
     private var uninstalling = false
     private var helperOutdated = false
+    /// 文件在、但 launchd 里没有这个服务（安装中途失败、被手动 bootout 等）。功能实际不生效，要提示修复。
+    private var helperStopped = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -104,7 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - 状态
 
     private enum Mode {
-        case noHelper, helperOutdated, off, paused, active
+        case noHelper, helperOutdated, helperStopped, off, paused, active
         /// 用电池、但用户打开了「用电池时也合盖运行」且没触发任何保护
         case batteryActive
     }
@@ -114,6 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let config = store.config
         if !helperInstalled { return .noHelper }
         if helperOutdated { return .helperOutdated }
+        if helperStopped { return .helperStopped }
         if !config.enabled || (!config.noLock && !config.lidAwake) { return .off }
         if power.isOnAC { return .active }
         return batteryLidStop() == nil ? .batteryActive : .paused
@@ -148,6 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func reloadHelperState() {
         helperInstalled = helper.isInstalled
         helperOutdated = helperInstalled && helper.needsUpdate
+        helperStopped = helperInstalled && !helperOutdated && !helper.isRunning
     }
 
     /// 按当前配置和电源状态设置屏幕保护，并刷新菜单栏图标。
@@ -175,6 +179,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .helperOutdated:
             state = .attention
             tooltip = L.tooltipHelperOutdated
+        case .helperStopped:
+            state = .attention
+            tooltip = L.tooltipHelperStopped
         case .off:
             state = .off
             tooltip = L.tooltipOff
@@ -215,6 +222,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(item(L.installHelper, #selector(runSetup)))
         } else {
             // 助手需要更新时也保留开关：用户点了「稍后」，仍然可以关掉功能
+            if mode == .helperStopped {
+                menu.addItem(item(L.repairHelper, #selector(updateHelper)))
+                menu.addItem(.separator())
+            }
             if mode == .helperOutdated {
                 menu.addItem(item(L.updateHelper, #selector(updateHelper)))
                 menu.addItem(.separator())
@@ -241,7 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(lid)
 
             // 用电池时：默认关闭，需要先开「合盖后继续运行」才可用；旧版助手不认这个设置，更新前置灰
-            let batteryUsable = config.enabled && config.lidAwake && mode != .helperOutdated
+            let batteryUsable = config.enabled && config.lidAwake && mode != .helperOutdated && mode != .helperStopped
             menu.addItem(sectionHeader(L.batterySection))
             let battery = item(L.batteryLid, #selector(toggleBatteryLid))
             battery.state = config.batteryLidAwake ? .on : .off
@@ -338,7 +349,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func headerTone(_ mode: Mode) -> MenuHeaderView.Tone {
         switch mode {
-        case .noHelper, .helperOutdated: return .attention
+        case .noHelper, .helperOutdated, .helperStopped: return .attention
         case .off: return .off
         case .paused: return .paused
         case .active, .batteryActive: return .active
@@ -349,6 +360,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch mode {
         case .noHelper: return L.headerNoHelper
         case .helperOutdated: return L.headerHelperOutdated
+        case .helperStopped: return L.headerHelperStopped
         case .off: return L.headerOff
         case .paused: return L.headerPaused
         case .batteryActive: return L.headerBatteryActive
@@ -361,6 +373,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch mode {
         case .noHelper: return L.detailNoHelper
         case .helperOutdated: return L.detailHelperOutdated
+        case .helperStopped: return L.detailHelperStopped
         case .off: return L.detailOff
         case .paused:
             switch batteryLidStop() {

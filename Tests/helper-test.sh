@@ -63,6 +63,9 @@ case "${1:-}" in
   sleepnow)
     echo yes > "$STATE/slept"
     ;;
+  displaysleepnow)
+    echo yes >> "$STATE/display-off.log"
+    ;;
 esac
 EOF
 
@@ -88,7 +91,7 @@ reset() {
   mkdir -p "$STATE"
   echo 15 > "$MOCK/display"
   echo 0 > "$MOCK/sleepdisabled"
-  rm -f "$MOCK/slept" "$MOCK/invocations.log"
+  rm -f "$MOCK/slept" "$MOCK/invocations.log" "$MOCK/display-off.log"
   MOCK_LID=No
   MOCK_CAUSES_SLEEP=Yes
   MOCK_BATTERY=50
@@ -160,6 +163,7 @@ expect() {
 display()  { cat "$MOCK/display"; }
 disabled() { cat "$MOCK/sleepdisabled"; }
 slept()    { [[ -f "$MOCK/slept" ]] && echo yes || echo no; }
+display_offs() { local n=0; [[ -f "$MOCK/display-off.log" ]] && n=$(wc -l < "$MOCK/display-off.log" | tr -d " "); print -r -- "${n:-0}"; }
 owned()    { [[ -f "$STATE/disablesleep-owned" ]] && echo yes || echo no; }
 
 echo "# 插电 + 全部开启"
@@ -710,6 +714,64 @@ MOCK_LID=Yes
 run_helper Battery
 stop_helper Battery
 expect no "$([[ -f "$STATE/pending-lid-sleep" ]] && echo yes || echo no)" "选项关着: 没有记录"
+
+echo "# 合盖继续运行 + 不自动锁屏关闭：合盖后补一次熄屏"
+reset
+write_config true false true
+run_helper AC
+MOCK_LID=Yes
+run_helper AC
+expect 1 "$(display_offs)" "合盖: 关了一次屏"
+run_helper AC
+expect 1 "$(display_offs)" "下一轮: 不重复关屏"
+MOCK_LID=No
+run_helper AC
+MOCK_LID=Yes
+run_helper AC
+expect 2 "$(display_offs)" "开盖再合上: 再关一次"
+
+echo "# 合盖继续运行 + 不自动锁屏打开：保持屏幕常亮，不关屏"
+reset
+write_config true true true
+run_helper AC
+MOCK_LID=Yes
+run_helper AC
+expect 0 "$(display_offs)" "不自动锁屏: 不关屏"
+
+echo "# 只开不自动锁屏、没开合盖运行：合盖照常睡，不需要关屏"
+reset
+write_config true true false
+run_helper AC
+MOCK_LID=Yes
+run_helper AC
+expect 0 "$(display_offs)" "没开合盖运行: 不关屏"
+
+echo "# 接了外接显示器时合盖：不关屏"
+reset
+write_config true false true
+run_helper AC
+MOCK_LID=Yes
+MOCK_CAUSES_SLEEP=No
+run_helper AC
+expect 0 "$(display_offs)" "外接显示器: 不关屏"
+
+echo "# 电池合盖运行 + 不自动锁屏关闭：也补熄屏"
+reset
+write_config true false true true true 20 0
+run_helper AC
+MOCK_LID=Yes
+MOCK_BATTERY=80
+run_helper Battery
+expect 1 "$(display_offs)" "电池合盖: 关了一次屏"
+
+echo "# 电池合盖运行：「不自动锁屏」只在插电时生效，用电池时仍然关屏"
+reset
+write_config true true true true true 20 0
+run_helper AC
+MOCK_LID=Yes
+MOCK_BATTERY=80
+run_helper Battery
+expect 1 "$(display_offs)" "电池合盖 + 不自动锁屏: 仍关一次屏"
 
 echo "# 收到 TERM 立即恢复并退出（盖子合着也不睡）"
 reset

@@ -7,6 +7,8 @@
 #   - 电池 + 开启「用电池时也合盖运行」：disablesleep 保持 1，直到电量低于下限、
 #     开了低电量模式、到了定时关闭的时间，或读不到电量（下限和定时可以在 App 里设置）。
 #     用电池且盖子合着时只保持、不新打开：停止过一次以后，要开盖或插电才会恢复
+#   - 合盖继续运行时，系统原本会在合盖那一刻连显示器一起关掉；disablesleep 拦住了整个流程，
+#     关显示器这一步也不会执行，屏幕一直亮着，也就不会锁屏。这时助手补一次 pmset displaysleepnow
 #   - 其他情况（电池且没开上面的选项 / 关闭功能）：恢复 disablesleep 0 与原来的 AC 显示器休眠时间；
 #     如果是拔电或触发了保护、而且盖子已经合上，按系统规则立即睡眠（pmset sleepnow）
 #
@@ -16,7 +18,7 @@ set -u
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 
 # 助手逻辑有变化时加 1。App 会比较内置版本和已安装版本，提示用户更新助手。
-readonly HELPER_VERSION=3
+readonly HELPER_VERSION=4
 readonly LABEL="com.powerlock.helper"
 STATE_DIR="${POWERLOCK_STATE_DIR:-/Library/Application Support/PowerLock}"
 PMSET="${POWERLOCK_PMSET:-/usr/bin/pmset}"
@@ -31,6 +33,8 @@ OWNED_FLAG="$STATE_DIR/disablesleep-owned"
 # PowerLock 撤销了自己打开的 disablesleep，但当时不能立刻 sleepnow（助手退出、没有登录用户），
 # 记下这次开机的会话 ID，之后在同一次开机里、用电池且盖子确实合着时补一次睡眠。
 PENDING="$STATE_DIR/pending-lid-sleep"
+# 这次合盖已经关过屏（开盖后删除），免得每 5 秒关一次。
+DISPLAY_OFF_FLAG="$STATE_DIR/display-off-for-lid"
 
 log() {
   # 测试时写到文件里，方便检查
@@ -155,6 +159,24 @@ lid_closed_sleeping() {
   local lid
   lid=$("$IOREG" -r -k AppleClamshellState -d 1 2>/dev/null) || return 1
   [[ "$lid" == *'"AppleClamshellState" = Yes'* && "$lid" == *'"AppleClamshellCausesSleep" = Yes'* ]]
+}
+
+# 合盖后继续运行时补一次关屏。系统和锁屏设置只会在「睡眠或启动屏幕保护时」生效，
+# disablesleep 之后睡眠不会发生，所以这里主动关一次显示器：屏幕按系统设置熄掉并锁定，
+# 和没开这个功能时一样。只在 PowerLock 打开的 disablesleep、盖子合着、没接外接显示器时做；
+# 每次合盖只做一次，开盖后标记清掉，下次合盖再关。
+display_off_for_lid_once() {
+  local lid
+  [[ "$(disablesleep_state)" == "1" ]] || return 0
+  lid=$("$IOREG" -r -k AppleClamshellState -d 1 2>/dev/null) || return 0
+  [[ "$lid" == *'"AppleClamshellState" = Yes'* ]] || { rm -f "$DISPLAY_OFF_FLAG"; return 0; }
+  # 接了外接显示器时系统不会因合盖睡眠，外接屏幕还在用，不要关
+  [[ "$lid" == *'"AppleClamshellCausesSleep" = Yes'* ]] || return 0
+  [[ -f "$DISPLAY_OFF_FLAG" ]] && return 0
+  mkdir -p "$STATE_DIR" 2>/dev/null || true
+  : > "$DISPLAY_OFF_FLAG" 2>/dev/null || return 0
+  log "lid closed while staying awake, turning the display off"
+  "$PMSET" displaysleepnow >/dev/null 2>&1 || true
 }
 
 # 用电池时保持合盖运行：PowerLock 已经打开的 disablesleep 继续保持；
@@ -400,8 +422,10 @@ apply_once() {
     restore_display_sleep
     if [[ "$lid_awake" == "true" ]] && battery_lid_allowed "$cfg"; then
       keep_disablesleep_on_battery
+      display_off_for_lid_once
     else
       restore_all "$power"
+      rm -f "$DISPLAY_OFF_FLAG"
     fi
     settle_pending_sleep "$power"
     return 0
@@ -417,8 +441,15 @@ apply_once() {
   fi
   if [[ "$lid_awake" == "true" ]]; then
     acquire_disablesleep
+    # 「不自动锁屏」开着时，用户要的就是屏幕一直亮着；否则合盖后按系统设置关屏并锁屏
+    if [[ "$no_lock" == "true" ]]; then
+      rm -f "$DISPLAY_OFF_FLAG"
+    else
+      display_off_for_lid_once
+    fi
   else
     release_disablesleep || true
+    rm -f "$DISPLAY_OFF_FLAG"
   fi
 }
 

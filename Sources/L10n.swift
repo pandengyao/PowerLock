@@ -28,6 +28,7 @@ enum L {
     static var headerOff: String { t("已关闭", "Off") }
     static var headerNoHelper: String { t("还没完成设置", "Setup needed") }
     static var headerHelperOutdated: String { t("后台助手需要更新", "Helper needs an update") }
+    static var headerHelperStopped: String { t("后台助手没有运行", "Helper isn't running") }
 
     static var detailActiveBoth: String { t("屏幕不会自动锁定，合盖后继续运行", "Screen won't auto-lock. Keeps running with the lid closed.") }
     static var detailActiveNoLock: String { t("屏幕不会自动锁定", "Screen won't auto-lock.") }
@@ -37,6 +38,7 @@ enum L {
     static var detailOff: String { t("系统按默认设置睡眠和锁屏", "Your Mac sleeps and locks as usual.") }
     static var detailNoHelper: String { t("需要安装后台助手才能生效", "Install the helper to start.") }
     static var detailHelperOutdated: String { t("更新后才能用上新功能和修复", "Update it to get new features and fixes.") }
+    static var detailHelperStopped: String { t("现在合盖会照常睡眠，修复一下就好", "Closing the lid sleeps as usual until you repair it.") }
 
     // MARK: 菜单
 
@@ -96,6 +98,7 @@ enum L {
     static var launchAtLogin: String { t("登录时启动", "Launch at Login") }
     static var installHelper: String { t("完成设置…", "Finish Setup…") }
     static var updateHelper: String { t("更新后台助手…", "Update Helper…") }
+    static var repairHelper: String { t("修复后台助手…", "Repair Helper…") }
     static var more: String { t("更多", "More") }
     static var lockScreenSettings: String { t("系统「锁定屏幕」设置…", "Lock Screen Settings…") }
     static var diagnostics: String { t("诊断信息…", "Diagnostics…") }
@@ -110,6 +113,7 @@ enum L {
     static var tooltipOff: String { t("PowerLock：已关闭", "PowerLock: off") }
     static var tooltipAttention: String { t("PowerLock：需要设置", "PowerLock: setup needed") }
     static var tooltipHelperOutdated: String { t("PowerLock：后台助手需要更新", "PowerLock: helper needs an update") }
+    static var tooltipHelperStopped: String { t("PowerLock：后台助手没有运行", "PowerLock: helper isn't running") }
 
     // MARK: 首次引导
 

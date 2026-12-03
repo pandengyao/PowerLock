@@ -11,6 +11,7 @@ launchd 配置：`/Library/LaunchDaemons/com.powerlock.helper.plist`（root:whee
 
 - `pmset -c displaysleep 0` / `pmset -c displaysleep <恢复值>`
 - `pmset -a disablesleep 1` / `pmset -a disablesleep 0`
+- `pmset displaysleepnow`：只在 PowerLock 打开了 `disablesleep`、盖子合着、没接外接显示器、而且「不自动锁屏」关着时，每次合盖执行一次，让屏幕按系统设置熄灭并锁定
 - `pmset sleepnow`：只在用电池、`disablesleep` 是 0、盖子合着、而且系统此刻本该因合盖睡眠时执行一次。两种情况：PowerLock 刚把自己打开的 `disablesleep` 改回 0；或者之前改回 0 时不能马上睡（见下面的 `pending-lid-sleep`）
 - `pmset -g`、`pmset -g ps`、`pmset -g batt`、`pmset -g custom`、`ioreg -r -k AppleClamshellState`、`sysctl -n kern.bootsessionuuid`、`dscl -plist . -read /Users/<控制台用户> NFSHomeDirectory`（只读查询；`-g batt` 只读内置电池那一行的电量，`-g` 里的 `lowpowermode`，或带高功率模式机型上的 `powermode`，用来判断低电量模式）
 
@@ -18,6 +19,7 @@ launchd 配置：`/Library/LaunchDaemons/com.powerlock.helper.plist`（root:whee
 
 - `ac-display-sleep`：改动前的插电显示器休眠时间，用于恢复
 - `disablesleep-owned`：表示 `disablesleep` 是 PowerLock 打开的；没有这个文件时，助手不会关闭别人打开的 `disablesleep`
+- `display-off-for-lid`：这次合盖已经关过屏，开盖时删除，免得每 5 秒关一次
 - `pending-lid-sleep`：PowerLock 在用电池时撤销了自己打开的 `disablesleep`，但当时不能马上 `sleepnow` 留下的记录：助手被停止（更新、重启、关机），或者没有登录用户（注销，也可能正在关机）。内容是这次开机的 `kern.bootsessionuuid`，只用来做字符串比较。之后同一次开机里：用电池合盖运行的条件仍满足就接着保持；否则在用电池、`disablesleep` 仍为 0、盖子确实合着时执行一次 `sleepnow`。插电、开盖、换了开机会话，或者别的工具打开了 `disablesleep`，都只删除记录，不睡
 
 它读取的配置只有布尔值和整数，来自当前控制台用户的：
