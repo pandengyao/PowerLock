@@ -1,8 +1,8 @@
 # Homebrew Cask 模板，发布在 pandengyao/homebrew-tap。
 # 发版后把 version 和 sha256 更新为新 dmg 的值（见 docs/RELEASE_CHECKLIST.md）。
 cask "powerlock" do
-  version "1.3.2"
-  sha256 "4bf625d67ee333dfd7b01efb85000d40b874dbc5bc961851198dac3f5ff093bf"
+  version "1.3.3"
+  sha256 "4071c328125d80d2bfff488bc2b0be383cfe7597fd46855c28c6011006dc9ea0"
 
   url "https://github.com/pandengyao/PowerLock/releases/download/v#{version}/PowerLock-#{version}.dmg"
   name "PowerLock"
