@@ -15,6 +15,7 @@ if [[ ! -f "$SRC/powerlock-helper.sh" || ! -f "$SRC/com.powerlock.helper.plist" 
 fi
 
 TOOL=/Library/PrivilegedHelperTools/com.powerlock.helper
+PLIST=/Library/LaunchDaemons/com.powerlock.helper.plist
 STATE="/Library/Application Support/PowerLock"
 
 # 1.0.x 的助手没有版本号，也不记录 disablesleep 是不是自己设置的。
@@ -37,7 +38,15 @@ if (( from_v1 )); then
 fi
 
 /usr/bin/install -m 755 -o root -g wheel "$SRC/powerlock-helper.sh" "$TOOL"
-/usr/bin/install -m 644 -o root -g wheel "$SRC/com.powerlock.helper.plist" /Library/LaunchDaemons/com.powerlock.helper.plist
+/usr/bin/install -m 644 -o root -g wheel "$SRC/com.powerlock.helper.plist" "$PLIST"
+
+# install 会复制下载隔离标记，launchd 会拒绝加载带此标记的 plist。
+# 仅清除安装到系统目录的两个副本上的标记。
+for file in "$TOOL" "$PLIST"; do
+  if /usr/bin/xattr -p com.apple.quarantine "$file" >/dev/null 2>&1; then
+    /usr/bin/xattr -d com.apple.quarantine "$file"
+  fi
+done
 
 launchctl enable system/com.powerlock.helper 2>/dev/null || true
 # 刚 bootout 时旧服务可能还在退出，bootstrap 会报 "Bootstrap failed: 5: Input/output error"。
@@ -48,7 +57,7 @@ for i in 1 2 3 4 5 6 7 8 9 10; do
     loaded=1
     break
   fi
-  if launchctl bootstrap system /Library/LaunchDaemons/com.powerlock.helper.plist 2>/dev/null; then
+  if launchctl bootstrap system "$PLIST" 2>/dev/null; then
     loaded=1
     break
   fi
